@@ -42,6 +42,8 @@ public sealed class VariableRow : Grid
         VariableId = variableId;
         foreach (var width in Columns) ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         ColumnSpacing = 8;
+        // Without a background, the gaps between the cells don't take clicks, and double-clicking there did nothing.
+        Background = Transparent;
 
         Children.Add(enabled);
         var nameCell = new Grid();
@@ -76,6 +78,14 @@ public sealed class VariableRow : Grid
             for (var o = e.OriginalSource as DependencyObject; o is not null && o != this; o = VisualTreeHelper.GetParent(o))
                 if (o is TextBox && o == focused && Environment.TickCount64 - focusedAt > GetDoubleClickTime()) return;
             e.Handled = true;
+            // The dialog gives the focus back to what had it: the row, rather than a box with its text selected, where
+            // a stray key would replace the value.
+            for (var o = VisualTreeHelper.GetParent(this); o is not null; o = VisualTreeHelper.GetParent(o))
+                if (o is ListViewItem item)
+                {
+                    item.Focus(FocusState.Programmatic);
+                    break;
+                }
             _ = Dialogs.EditVariable(state, projectId, VariableId);
         }), true);
         ContextFlyout = page.ContextMenu(this);

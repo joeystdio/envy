@@ -27,11 +27,14 @@ public static partial class Dialogs
         }
 
         var preview = new TextBlock { FontFamily = UI.Mono, FontSize = 14, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, VerticalAlignment = VerticalAlignment.Center };
-        var copied = UI.Caption("Copied. It's kept out of clipboard history.");
-        copied.Visibility = Visibility.Collapsed;
-        var buttons = UI.Row(0,
-            UI.IconButton(UI.Refresh, "Generate another", Regenerate),
-            UI.IconButton(UI.Copy, "Copy", () => { UI.CopySecret(value); copied.Visibility = Visibility.Visible; }));
+        // Copying turns the icon into a check rather than adding a line, which would move Use Value under the pointer.
+        Button copy = null!;
+        copy = UI.IconButton(UI.Copy, "Copy", () =>
+        {
+            UI.CopySecret(value);
+            ShowCopied(true);
+        });
+        var buttons = UI.Row(0, UI.IconButton(UI.Refresh, "Generate another", Regenerate), copy);
         var previewBox = new Border
         {
             Child = UI.WrapRow(null, preview, buttons),
@@ -60,7 +63,7 @@ public static partial class Dialogs
 
         // Passphrase
         var words = Number("Words", GeneratorOptions.MinWords, GeneratorOptions.MaxWords);
-        var separator = new TextBox { Header = "Separator", PlaceholderText = "None", FontFamily = UI.Mono, Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
+        var separator = new TextBox { Header = "Separator", PlaceholderText = "None", Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
         var capitalize = Check("Capitalize");
         var includeNumber = Check("Include a number");
         var passphrasePanel = UI.Column(12, words, separator, capitalize, includeNumber);
@@ -80,7 +83,10 @@ public static partial class Dialogs
         }, accent: true);
         useButton.HorizontalAlignment = HorizontalAlignment.Right;
 
-        flyout.Content = UI.Column(14, kinds, UI.Column(6, previewBox, bits, copied), passwordPanel, passphrasePanel, keyPanel, useButton);
+        flyout.Content = UI.Column(14, kinds, UI.Column(6, previewBox, bits), passwordPanel, passphrasePanel, keyPanel, useButton);
+        // Always below the button, extending left over the dialog: with the default (above, or below when it doesn't fit)
+        // it jumped from one side to the other as its height changed.
+        flyout.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight;
         ((FrameworkElement)flyout.Content).Width = 400;
 
         // Puts the options into the controls.
@@ -145,7 +151,7 @@ public static partial class Dialogs
         void Regenerate()
         {
             value = SecretGenerator.Generate(options);
-            copied.Visibility = Visibility.Collapsed;
+            ShowCopied(false);
             // Digits in the accent colour and symbols in red, as password managers show them.
             preview.Inlines.Clear();
             foreach (var c in value)
@@ -155,6 +161,14 @@ public static partial class Dialogs
                 else if (!char.IsLetter(c)) run.Foreground = UI.Critical;
                 preview.Inlines.Add(run);
             }
+        }
+
+        void ShowCopied(bool shown)
+        {
+            copy.Content = UI.Icon(shown ? UI.Check : UI.Copy, 14);
+            var tip = shown ? "Copied. It's kept out of clipboard history." : "Copy";
+            ToolTipService.SetToolTip(copy, tip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(copy, tip);
         }
 
         kinds.SelectionChanged += (_, _) => Read();

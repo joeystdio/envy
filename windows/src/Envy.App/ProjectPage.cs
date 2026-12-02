@@ -54,7 +54,8 @@ public sealed class ProjectPage : Grid
                 new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)),
             },
         };
-        list.KeyDown += OnListKeyDown;
+        // The list handles Enter itself (it only moves the focus rectangle), so the page asks to see handled keys too.
+        list.AddHandler(KeyDownEvent, new KeyEventHandler(OnListKeyDown), true);
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         table.Children.Add(VariableRow.HeaderRow());
@@ -326,9 +327,11 @@ public sealed class ProjectPage : Grid
     {
         // Typing in a field keeps its own Delete, copy and paste.
         if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or PasswordBox) return;
+        if (e.Handled && e.Key != VirtualKey.Enter) return;
         var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         var selected = list.SelectedItems.OfType<VariableRow>().Select(r => r.VariableId).ToHashSet();
-        if (e.Key == VirtualKey.Enter && selected.Count == 1)
+        // Enter on a button or checkbox in the row is theirs; on the row itself it opens the editor, as on a Mac.
+        if (e.Key == VirtualKey.Enter && selected.Count == 1 && FocusManager.GetFocusedElement(XamlRoot) is ListViewItem)
         {
             e.Handled = true;
             _ = Dialogs.EditVariable(state, projectId, selected.First());
