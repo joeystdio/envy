@@ -87,6 +87,9 @@ public static partial class Dialogs
         // Always below the button, extending left over the dialog: with the default (above, or below when it doesn't fit)
         // it jumped from one side to the other as its height changed.
         flyout.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight;
+        // May reach past the window's bottom edge: in a window of the size Envy opens with, the Password options didn't fit
+        // below the button inside it, and the flyout still flipped above.
+        flyout.ShouldConstrainToRootBounds = false;
         ((FrameworkElement)flyout.Content).Width = 400;
 
         // Puts the options into the controls.

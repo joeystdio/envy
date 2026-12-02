@@ -238,8 +238,18 @@ public sealed class ProjectPage : Grid
             || v.Note.Contains(query, StringComparison.OrdinalIgnoreCase)
             || (!v.IsSecret && v.Value.Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
 
-        // Rows are rebuilt (they're cheap); what's revealed and selected carries over.
+        // Rows are rebuilt (they're cheap); what's revealed and selected carries over, and so does the focus: after the
+        // lock or $ is clicked or pressed with Enter, it stays on that button instead of jumping to the sidebar.
         var selected = list.SelectedItems.OfType<VariableRow>().Select(r => r.VariableId).ToHashSet();
+        var focus = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        (Guid Id, int Place, FocusState How)? keep = null;
+        foreach (var r in rows)
+            if (r.FocusPlace(focus) is { } place)
+            {
+                var how = focus is Control { FocusState: not FocusState.Unfocused } c ? c.FocusState : FocusState.Programmatic;
+                keep = (r.VariableId, place, how);
+                break;
+            }
         list.Items.Clear();
         rows.Clear();
         foreach (var v in visible)
@@ -248,6 +258,7 @@ public sealed class ProjectPage : Grid
             rows.Add(row);
             list.Items.Add(row);
             if (selected.Contains(v.Id)) list.SelectedItems.Add(row);
+            if (keep is { } k && k.Id == v.Id) row.FocusPlace(k.Place, k.How);
         }
         tableArea.Children.Add(table);
     }

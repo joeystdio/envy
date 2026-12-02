@@ -45,6 +45,16 @@ public static class UI
     public static TextBlock Subtitle(string text) => Text(text, 20, bold: true);
     public static TextBlock Caption(string text, Brush? color = null) => Text(text, 12, color ?? Secondary);
 
+    /// <summary>
+    /// A header for a monospaced text box. A plain string header takes the box's font; this one keeps the font of the
+    /// other headers.
+    /// </summary>
+    public static TextBlock Header(string text) => new()
+    {
+        Text = text,
+        FontFamily = Application.Current.Resources.TryGetValue("ContentControlThemeFontFamily", out var font) && font is FontFamily f ? f : new FontFamily("Segoe UI"),
+    };
+
     public static FontIcon Icon(string glyph, double size = 16, Brush? color = null)
     {
         var icon = new FontIcon { Glyph = glyph, FontSize = size };

@@ -42,7 +42,7 @@ public static partial class Dialogs
         Control? valueBox = null;
         var reveal = false;
 
-        var name = new TextBox { Header = "Name", PlaceholderText = "OPENAI_API_KEY", FontFamily = UI.Mono, Text = draft.Key };
+        var name = new TextBox { Header = UI.Header("Name"), PlaceholderText = "OPENAI_API_KEY", FontFamily = UI.Mono, Text = draft.Key };
         var nameHint = UI.Caption("");
         var valueHost = new Grid();
         var secret = new ToggleSwitch { Header = "Secret", OnContent = "Kept in Credential Manager instead of the settings file, and hidden in Envy.", OffContent = "Kept in the settings file and shown in Envy.", IsOn = draft.IsSecret };
@@ -75,7 +75,7 @@ public static partial class Dialogs
             else
             {
                 // AcceptsReturn before Text: a single-line TextBox keeps only the first line of what it's given.
-                var box = new TextBox { Header = "Value", AcceptsReturn = true, Text = draft.Value, FontFamily = UI.Mono, TextWrapping = TextWrapping.Wrap, MaxHeight = 180 };
+                var box = new TextBox { Header = UI.Header("Value"), AcceptsReturn = true, Text = draft.Value, FontFamily = UI.Mono, TextWrapping = TextWrapping.Wrap, MaxHeight = 180 };
                 box.TextChanged += (_, _) => { draft.Value = box.Text; validate(); };
                 valueHost.Children.Add(box);
                 valueBox = box;

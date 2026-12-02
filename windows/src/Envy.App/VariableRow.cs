@@ -80,12 +80,7 @@ public sealed class VariableRow : Grid
             e.Handled = true;
             // The dialog gives the focus back to what had it: the row, rather than a box with its text selected, where
             // a stray key would replace the value.
-            for (var o = VisualTreeHelper.GetParent(this); o is not null; o = VisualTreeHelper.GetParent(o))
-                if (o is ListViewItem item)
-                {
-                    item.Focus(FocusState.Programmatic);
-                    break;
-                }
+            Container?.Focus(FocusState.Programmatic);
             _ = Dialogs.EditVariable(state, projectId, VariableId);
         }), true);
         ContextFlyout = page.ContextMenu(this);
@@ -93,6 +88,55 @@ public sealed class VariableRow : Grid
     }
 
     EnvVar? Variable => state.Store.Config.Find(projectId)?.Variables.Find(v => v.Id == VariableId);
+
+    /// <summary>The list item holding this row, which has the focus when the row is selected with the keyboard.</summary>
+    ListViewItem? Container
+    {
+        get
+        {
+            for (var o = VisualTreeHelper.GetParent(this); o is not null; o = VisualTreeHelper.GetParent(o))
+                if (o is ListViewItem item) return item;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Where in this row <paramref name="focus"/> is: -1 for the row itself, 0 for its checkbox, then 1, 2 for the lock and
+    /// $; null when it's elsewhere. Text boxes aren't included: typing in them doesn't rebuild the rows.
+    /// </summary>
+    public int? FocusPlace(DependencyObject? focus)
+    {
+        if (focus is null) return null;
+        if (focus == enabled) return 0;
+        if (focus is UIElement e && options.Children.IndexOf(e) is var i and >= 0) return i + 1;
+        return focus is ListViewItem { Content: VariableRow r } && r == this ? -1 : null;
+    }
+
+    /// <summary>Puts the focus on a place <see cref="FocusPlace"/> returned, once this row is on screen.</summary>
+    public void FocusPlace(int place, FocusState how)
+    {
+        void Go()
+        {
+            Control? target = place switch
+            {
+                -1 => Container,
+                0 => enabled,
+                _ => options.Children.ElementAtOrDefault(place - 1) as Control,
+            };
+            target?.Focus(how);
+        }
+        if (IsLoaded) Go();
+        else
+        {
+            RoutedEventHandler? once = null;
+            once = (_, _) =>
+            {
+                Loaded -= once;
+                Go();
+            };
+            Loaded += once;
+        }
+    }
 
     void Edit(Action<EnvVar> change)
     {
