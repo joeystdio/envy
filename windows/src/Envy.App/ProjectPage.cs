@@ -328,7 +328,12 @@ public sealed class ProjectPage : Grid
         if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or PasswordBox) return;
         var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         var selected = list.SelectedItems.OfType<VariableRow>().Select(r => r.VariableId).ToHashSet();
-        if (e.Key == VirtualKey.Delete && selected.Count > 0)
+        if (e.Key == VirtualKey.Enter && selected.Count == 1)
+        {
+            e.Handled = true;
+            _ = Dialogs.EditVariable(state, projectId, selected.First());
+        }
+        else if (e.Key == VirtualKey.Delete && selected.Count > 0)
         {
             e.Handled = true;
             state.Store.DeleteVariables(selected, projectId);

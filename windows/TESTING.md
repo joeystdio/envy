@@ -64,6 +64,7 @@ Set-Content "$code\web\.env" "PORT=3000"
 5. Turn a single variable off with its checkbox; turn a project off with its switch (sidebar, header, and the tray icon's right-click menu).
 6. Ctrl+Z undoes the last step; Ctrl+Y redoes it.
 7. Generator: in a new secret's dialog, the Generate button next to the eye (tooltip "Generate a random value") opens a flyout with Password, Passphrase and Key. The preview shows digits in the accent colour and symbols in red, wraps long keys without cutting anything off, and changes with every option: Length 5–128, the four character sets (unticking the last one keeps lowercase), Minimum numbers and Minimum special (greyed out with their set off; 9 and 9 raise Length to 20), Avoid ambiguous characters, Words 3–20, a one-character Separator (typing replaces it), Capitalize, Include a number, Size and Format (Hex, Base64, Base64 URL-safe). ↻ makes another; Copy puts it on the clipboard but not in Win+V history. **Use Value** closes the flyout, fills Value and turns Expand off. Close and reopen Envy: the generator keeps the options (`%APPDATA%\Envy\generator.json`).
+8. Double-click a variable, on its name, value, note or the space between them: Edit Variable opens, as on a Mac. Enter on a selected row does the same. Click into a plain value first and then double-click a word in it: that selects the word and leaves the dialog closed. In Edit Variable for an existing secret, Generate → **Use Value** → **Save** puts the new value in the row (check with the eye).
 
 ## 4. Shells
 

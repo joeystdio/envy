@@ -18,6 +18,12 @@ public sealed class VariableRow : Grid
     readonly TextBox note = new() { BorderThickness = new Thickness(0), Background = Transparent, PlaceholderText = "", VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel options = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
     bool updating;
+    // What in the row got the focus last, and when: a double-click whose first click focused a text box opens the editor.
+    DependencyObject? focused;
+    long focusedAt;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetDoubleClickTime();
 
     static Brush Transparent => new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
@@ -57,13 +63,21 @@ public sealed class VariableRow : Grid
         enabled.Click += (_, _) => state.Store.UpdateVariables(new HashSet<Guid> { VariableId }, projectId, enabled.IsChecked == true ? "Turn On" : "Turn Off", v => v.IsEnabled = enabled.IsChecked == true);
         name.TextChanged += (_, _) => { if (!updating) Edit(v => v.Key = name.Text); };
         note.TextChanged += (_, _) => { if (!updating) Edit(v => v.Note = note.Text); };
-        DoubleTapped += (_, e) =>
+        GotFocus += (_, e) =>
         {
-            // Double-clicking text selects a word; elsewhere in the row it opens the editor.
-            for (var o = e.OriginalSource as DependencyObject; o is not null && o != this; o = VisualTreeHelper.GetParent(o))
-                if (o is TextBox or PasswordBox) return;
-            _ = Dialogs.EditVariable(state, projectId, VariableId);
+            focused = e.OriginalSource as DependencyObject;
+            focusedAt = Environment.TickCount64;
         };
+        // Text boxes handle double-clicks themselves, so the row asks to see handled ones too.
+        AddHandler(DoubleTappedEvent, new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, e) =>
+        {
+            // Double-clicking anywhere in the row opens the editor, as on a Mac. Only a text box that already had the focus
+            // before this double-click keeps it, to select a word while typing there.
+            for (var o = e.OriginalSource as DependencyObject; o is not null && o != this; o = VisualTreeHelper.GetParent(o))
+                if (o is TextBox && o == focused && Environment.TickCount64 - focusedAt > GetDoubleClickTime()) return;
+            e.Handled = true;
+            _ = Dialogs.EditVariable(state, projectId, VariableId);
+        }), true);
         ContextFlyout = page.ContextMenu(this);
         Update();
     }
