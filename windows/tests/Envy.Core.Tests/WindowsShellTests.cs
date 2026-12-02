@@ -24,7 +24,7 @@ public class CmdHookTests : TempDirectoryTest
     [Fact]
     public void LiteralValuesWithSpecialCharactersArriveIntact()
     {
-        string[] values = ["a & b | c < d > e ^ f", "say \"hi\" & bye", "100% sure %PATH%", "(paren) !bang!", "ünïcødé ✓", @"C:\Users\me;C:\x"];
+        string[] values = ["a & b | c < d > e ^ f", "say \"hi\" & bye", "100% sure %PATH%", "(paren) !bang!", "ünïcødé ✓", @"C:\Users\me;C:\x", GeneratorOptions.SymbolSet];
         Generate(GlobalOnly(values.Select((v, i) => new EnvVar($"ENVYT_V{i}", v)).Append(new EnvVar("ENVYT_MULTI", "two\nlines")).ToArray()));
         var expected = string.Concat(values.Select((v, i) => $"ENVYT_V{i}={v}\n")) + "--\n";
         Assert.Equal(expected, Run(Show));

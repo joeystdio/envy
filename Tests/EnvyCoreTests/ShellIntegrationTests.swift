@@ -83,6 +83,7 @@ final class ShellIntegrationTests: XCTestCase {
             "trailing\\",
             "ünïcødé ✓",
             "$(echo hacked)",
+            GeneratorOptions.symbolSet,
         ]
         let vars = values.enumerated().map { EnvVar(key: "V\($0.offset)", value: $0.element) }
         try write(EnvConfig(global: Project(id: Project.globalID, name: "Global", variables: vars)))

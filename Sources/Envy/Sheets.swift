@@ -9,11 +9,15 @@ struct VariableEditorSheet: View {
     var template: EnvVar? = nil
     /// Opened by the envy command on behalf of a coding agent.
     var requested = false
+    /// Fill in a random value when the sheet opens (envy add --secret --generate).
+    var generateOnAppear = false
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft = EnvVar(key: "")
     @State private var secretTouched = false
     @State private var reveal = false
+    @State private var generatorShown = false
+    @State private var generatorOptions = GeneratorOptions.saved
     @FocusState private var nameFocused: Bool
     @FocusState private var valueFocused: Bool
 
@@ -33,7 +37,10 @@ struct VariableEditorSheet: View {
                 .font(.headline)
                 .padding([.horizontal, .top], 20)
             if requested {
-                Label("A command in your terminal asked for \(draft.key). Paste its value here: it goes to your Keychain, and the agent never sees it.", systemImage: "terminal")
+                Label(generateOnAppear
+                      ? "A command in your terminal asked for a random value for \(draft.key). Envy made one: check it, then click Add. It goes to your Keychain, and the agent never sees it."
+                      : "A command in your terminal asked for \(draft.key). Paste its value here: it goes to your Keychain, and the agent never sees it.",
+                      systemImage: "terminal")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -68,6 +75,15 @@ struct VariableEditorSheet: View {
                             Button { reveal.toggle() } label: { Image(systemName: reveal ? "eye.slash" : "eye") }
                                 .buttonStyle(.borderless)
                                 .help(reveal ? "Hide value" : "Show value")
+                            Button { generatorShown.toggle() } label: { Image(systemName: "wand.and.stars") }
+                                .buttonStyle(.borderless)
+                                .help("Generate a random value")
+                                .popover(isPresented: $generatorShown, arrowEdge: .bottom) {
+                                    SecretGeneratorView(options: $generatorOptions) { value in
+                                        useGenerated(value)
+                                        generatorShown = false
+                                    }
+                                }
                         }
                     }
                 }
@@ -101,7 +117,8 @@ struct VariableEditorSheet: View {
                     save()
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                // A generated value is there from the start, and Return mustn't save it while you're typing elsewhere.
+                .keyboardShortcut(generateOnAppear ? nil : .defaultAction)
                 .disabled(!canSave)
             }
             .padding(20)
@@ -114,11 +131,18 @@ struct VariableEditorSheet: View {
             } else if let template {
                 secretTouched = true
                 draft = template
+                if generateOnAppear { useGenerated(SecretGenerator.generate(generatorOptions)) }
                 valueFocused = true
             } else {
                 nameFocused = true
             }
         }
+    }
+
+    /// A generated value is used as it is, so a $ in it is never expanded.
+    private func useGenerated(_ value: String) {
+        draft.value = value
+        draft.expands = false
     }
 
     private func save() {

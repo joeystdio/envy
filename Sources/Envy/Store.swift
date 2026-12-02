@@ -12,8 +12,8 @@ enum AppSheet: Identifiable {
     case scanProjects
     case newProject
     case addVariable(UUID)
-    /// A secret the envy command asked the user to paste.
-    case pasteSecret(UUID, String)
+    /// A secret the envy command asked the user to paste, or with `generate`, to accept a random value for.
+    case pasteSecret(UUID, String, generate: Bool)
     case editVariable(UUID, UUID)
     case importEnv(UUID, String)
     case copyFrom(UUID)
@@ -26,7 +26,7 @@ enum AppSheet: Identifiable {
         case .scanProjects: "scan-projects"
         case .newProject: "new-project"
         case .addVariable(let p): "add-\(p)"
-        case .pasteSecret(let p, let key): "paste-\(p)-\(key)"
+        case .pasteSecret(let p, let key, let generate): "paste-\(p)-\(key)-\(generate)"
         case .editVariable(let p, let v): "edit-\(p)-\(v)"
         case .importEnv(let p, _): "import-\(p)"
         case .copyFrom(let p): "copy-\(p)"
@@ -226,9 +226,9 @@ final class Store {
                 }
             }
             switch outcome.request {
-            case .pasteSecret(let id, let key)?:
+            case .pasteSecret(let id, let key, let generate)?:
                 selection = .project(id)
-                activeSheet = .pasteSecret(id, key)
+                activeSheet = .pasteSecret(id, key, generate: generate)
                 showWindow?()
                 return CommandResponse(output: outcome.output, activate: true)
             case .show(let id)?:

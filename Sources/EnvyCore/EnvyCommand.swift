@@ -10,7 +10,8 @@ public enum EnvyCommand: Equatable, Sendable {
     case status
     case list(project: String?)
     case set([Assignment], target: Target, expand: Bool, plain: Bool)
-    case addSecret(String, target: Target)
+    /// With `generate`, Envy fills in a random value for the user to accept instead of asking them to paste one.
+    case addSecret(String, target: Target, generate: Bool = false)
     case remove([String], target: Target)
     case enable([String], target: Target, on: Bool)
     case addProject(name: String, folders: [String], enabled: Bool)
@@ -70,7 +71,7 @@ public enum EnvyCommand: Equatable, Sendable {
                 targetGiven = true
             case "--folder":
                 folders.append(absolute(try value(), cwd: cwd))
-            case "--secret", "--expand", "--plain", "--off", "--keep-existing":
+            case "--secret", "--generate", "--expand", "--plain", "--off", "--keep-existing":
                 flags.insert(arg)
             case "--help", "-h":
                 return .help
@@ -106,13 +107,16 @@ public enum EnvyCommand: Equatable, Sendable {
             case .here: return .list(project: positional.first)
             }
         case "set", "add":
+            if flags.contains("--generate") && !flags.contains("--secret") {
+                throw UsageError("--generate goes with --secret: envy add NAME --secret --generate")
+            }
             if flags.contains("--secret") {
-                try allow(["--secret"])
+                try allow(["--secret", "--generate"])
                 guard positional.count == 1, let key = positional.first, !key.contains("=") else {
-                    throw UsageError("Usage: envy add NAME --secret  (no value: the user pastes it into Envy)")
+                    throw UsageError("Usage: envy add NAME --secret [--generate]  (no value: the user pastes it into Envy, or accepts one Envy makes)")
                 }
                 try checkKey(key)
-                return .addSecret(key, target: target)
+                return .addSecret(key, target: target, generate: flags.contains("--generate"))
             }
             try allow(["--expand", "--plain"])
             guard !positional.isEmpty else { throw UsageError("Usage: envy set NAME=VALUE [NAME=VALUE…]") }
@@ -208,8 +212,9 @@ public enum EnvyCommand: Equatable, Sendable {
 
     /// Something only the app's window can do.
     public enum AppRequest: Equatable, Sendable {
-        /// Ask the user to paste the value of a secret into the add-variable sheet.
-        case pasteSecret(project: UUID, key: String)
+        /// Ask the user to paste the value of a secret into the add-variable sheet, or with `generate`, to accept a
+        /// random one the sheet makes.
+        case pasteSecret(project: UUID, key: String, generate: Bool = false)
         case show(project: UUID?)
     }
 
@@ -259,14 +264,17 @@ public enum EnvyCommand: Equatable, Sendable {
             lines.append(contentsOf: Self.notes(for: p.id, in: config))
             return Outcome(output: lines.joined(separator: "\n"), actionName: assignments.count == 1 ? "Set Variable" : "Set Variables")
 
-        case .addSecret(let key, let target):
+        case .addSecret(let key, let target, let generate):
             let p = try Self.resolve(target, in: config, context: context)
             let has = p.variables.contains { $0.key == key && $0.isSecret && !$0.value.isEmpty }
+            let opened = generate
+                ? "Opened Envy with a random value for \(key) in \(p.name), for the user to accept."
+                : "Opened Envy so the user can paste the value of \(key) into \(p.name)."
             let output = """
-            Opened Envy so the user can paste the value of \(key) into \(p.name). It's kept in the Keychain; you won't see it.
+            \(opened) It's kept in the Keychain; you won't see it.
             \(has ? "\(key) already has a value there; saving replaces it.\n" : "")Tell the user it's waiting for them, then check with: envy list \(Self.quoted(p.name))
             """
-            return Outcome(output: output, request: .pasteSecret(project: p.id, key: key))
+            return Outcome(output: output, request: .pasteSecret(project: p.id, key: key, generate: generate))
 
         case .remove(let keys, let target):
             let p = try Self.resolve(target, in: config, context: context)
@@ -473,6 +481,8 @@ public enum EnvyCommand: Equatable, Sendable {
     --project NAME, or --global for every terminal)
       envy set NAME=VALUE [...]        add or update plain variables; --expand evaluates $VARS in the value
       envy add NAME --secret           ask the user to paste a secret into Envy (it goes to the Keychain)
+      envy add NAME --secret --generate
+                                       the same, with a random value Envy makes for the user to accept
       envy remove NAME [...]           delete variables
       envy on|off NAME [...]           switch variables on or off; with only --project, the whole project
       envy import FILE                 move a .env, .envrc or appsettings.json into Envy; secrets go to the Keychain

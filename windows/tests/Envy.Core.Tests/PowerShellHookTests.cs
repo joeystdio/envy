@@ -34,7 +34,7 @@ public class PowerShellHookTests : TempDirectoryTest
     [Theory, MemberData(nameof(Editions))]
     public void LiteralValuesArriveCharacterForCharacter(string edition)
     {
-        string[] values = ["it's \"quoted\" $HOME `whoami` ‘curly’", "line1\nline2", "trailing\\", "ünïcødé ✓", "$(Write-Output hacked)", @"C:\Users\me;%PATH%"];
+        string[] values = ["it's \"quoted\" $HOME `whoami` ‘curly’", "line1\nline2", "trailing\\", "ünïcødé ✓", "$(Write-Output hacked)", @"C:\Users\me;%PATH%", GeneratorOptions.SymbolSet];
         Generate(GlobalOnly(values.Select((v, i) => new EnvVar($"V{i}", v)).ToArray()));
         var script = string.Join("\n", values.Select((_, i) => $"'<' + $env:V{i} + '>'"));
         Assert.Equal(string.Concat(values.Select(v => $"<{v}>\n")), Run(edition, script));

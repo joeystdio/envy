@@ -97,7 +97,8 @@ public enum AgentInstructions {
     - Missing variable: `envy status` shows what loads here, `envy list` what's defined. Secret values are never shown.
     - Plain settings: `envy set NAME=value` goes to the project linked to this folder; add `--project NAME` or `--global` for another.
     - Secrets: never ask the user to paste one into the chat, and never write one into a file. Run \
-    `envy add NAME --secret`: Envy opens for the user to paste it, so tell them it's waiting.
+    `envy add NAME --secret`: Envy opens for the user to paste it, so tell them it's waiting. For a new random value, \
+    such as a signing key or a local database password, add `--generate`: Envy makes one for the user to accept.
     - Found a `.env` file: offer `envy import FILE`, which moves its values into Envy without showing them.
     - Your environment was fixed when you started. After a change, run commands as `envy exec -- <command>`.
     - Never print secret values: no `echo` of secret variables, no unfiltered `env` or `printenv`, and don't \

@@ -45,7 +45,8 @@ struct ContentView: View {
         case .scanProjects: ProjectScanSheet()
         case .newProject: NewProjectSheet()
         case .addVariable(let project): VariableEditorSheet(projectID: project, variableID: nil)
-        case .pasteSecret(let project, let key): VariableEditorSheet(projectID: project, variableID: nil, template: EnvVar(key: key, isSecret: true), requested: true)
+        case .pasteSecret(let project, let key, let generate):
+            VariableEditorSheet(projectID: project, variableID: nil, template: EnvVar(key: key, isSecret: true), requested: true, generateOnAppear: generate)
         case .editVariable(let project, let variable): VariableEditorSheet(projectID: project, variableID: variable)
         case .importEnv(let project, let text): ImportSheet(projectID: project, text: text)
         case .copyFrom(let project): CopyFromProjectSheet(targetID: project)

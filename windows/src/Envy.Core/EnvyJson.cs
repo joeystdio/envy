@@ -20,4 +20,5 @@ namespace Envy.Core;
 [JsonSerializable(typeof(ExecData))]
 [JsonSerializable(typeof(BackupFile))]
 [JsonSerializable(typeof(BackupContent))]
+[JsonSerializable(typeof(GeneratorOptions))]
 public sealed partial class EnvyJson : JsonSerializerContext;

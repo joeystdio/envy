@@ -128,6 +128,25 @@ public class EnvyCommandTests : TempDirectoryTest
     }
 
     [Fact]
+    public void AddSecretWithGenerateAsksTheAppToMakeOne()
+    {
+        var config = Config();
+        var before = config.Clone();
+        Assert.Equal(new EnvyCommand.AddSecret("JWT_SECRET", CommandTarget.Global, Generate: true), EnvyCommand.Parse(["add", "JWT_SECRET", "--generate", "--secret", "-g"], Repo));
+        Assert.Equal("--generate goes with --secret: envy add NAME --secret --generate", UsageError(config, ["add", "TOKEN", "--generate"]));
+        Assert.NotNull(UsageError(config, ["set", "TOKEN=abc", "--generate"]));
+        Assert.NotNull(UsageError(config, ["remove", "TOKEN", "--generate"]));
+
+        var outcome = Run(config, ["add", "OPENAI_API_KEY", "--secret", "--generate", "--global"]);
+        Assert.Equal(new AppRequest.PasteSecret(Project.GlobalId, "OPENAI_API_KEY", Generate: true), outcome.Request);
+        Assert.StartsWith("Opened Envy with a random value for OPENAI_API_KEY in Global, for the user to accept.", outcome.Output);
+        Assert.Contains("already has a value there; saving replaces it.", outcome.Output);
+        Assert.DoesNotContain("sk-live-123", outcome.Output);
+        Assert.Null(outcome.ActionName);
+        Assert.True(config.ContentEquals(before));
+    }
+
+    [Fact]
     public void AddSecretAsksTheApp()
     {
         WindowsOnly.Check();

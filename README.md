@@ -35,6 +35,7 @@
 ## ✨ Features
 
 - **🔐 Secrets in your Keychain, not your dotfiles**: API keys and tokens live in the macOS Keychain and are masked in the app. No more `export OPENAI_API_KEY=…` in plain text in `~/.zshrc`, where every program you run (coding agents included) can read it.
+- **🎲 Generate secrets**: A button next to a secret's value opens a generator like your password manager's: a **password** (length, A-Z, a-z, 0-9, symbols, minimums, no lookalike characters), a **passphrase** of random words, or a **key** of random bytes in hex or Base64 for signing and encryption keys. A coding agent can ask for one with `envy add NAME --secret --generate`: Envy fills in a random value, you click Add, and the agent never sees it.
 - **🌍 Global + per-project variables**: Keep **Global** variables that load in every terminal, plus a set per project that adds to or overrides them.
 - **📂 Folder-aware, direnv-style**: Link a project to a folder and its variables load the moment a terminal `cd`s in, and unload when it leaves. Anything they overrode gets its old value back.
 - **🎚️ One-click on/off**: Switch a whole project or a single variable on or off, from the window or the **menu bar**. Open terminals pick it up at their next prompt, no restart needed.
@@ -99,6 +100,7 @@ envy status                        # what loads here, and whether this process h
 envy list [PROJECT]                # projects and variables (secret values are never shown)
 envy set PORT=4000                 # add or update a plain variable in this folder's project
 envy add OPENAI_API_KEY --secret   # opens Envy so you can paste the value into the Keychain
+envy add JWT_SECRET --secret --generate   # the same, with a random value for you to accept
 envy import .env                   # move a .env into Envy; secrets go to the Keychain
 envy project add api --folder .    # a project that loads inside this folder
 envy exec -- npm start             # run something with the latest values for this folder
@@ -225,5 +227,7 @@ Envy is 100% free and open-source. If it keeps your secrets out of your dotfiles
 ## 📄 License
 
 MIT License — completely free and open source forever.
+
+Passphrases use the [EFF's long word list](https://www.eff.org/dice) by the Electronic Frontier Foundation, licensed under [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/).
 
 **[Code signing policy](CODE_SIGNING_POLICY.md):** free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).

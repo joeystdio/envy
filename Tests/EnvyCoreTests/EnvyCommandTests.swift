@@ -45,6 +45,7 @@ final class EnvyCommandTests: XCTestCase {
         XCTAssertEqual(try EnvyCommand.parse(["project", "add", "My", "App", "--folder", "."], cwd: repo), .addProject(name: "My App", folders: [repo], enabled: true))
         XCTAssertEqual(try EnvyCommand.parse(["link", "../x", "--project", "api"], cwd: repo), .link("/Users/me/Developer/x", target: .named("api")))
         XCTAssertEqual(try EnvyCommand.parse(["add", "TOKEN", "--secret"], cwd: repo), .addSecret("TOKEN", target: .here))
+        XCTAssertEqual(try EnvyCommand.parse(["add", "JWT_SECRET", "--generate", "--secret", "-g"], cwd: repo), .addSecret("JWT_SECRET", target: .global, generate: true))
         XCTAssertEqual(try EnvyCommand.parse(["list", "--project", "global"], cwd: repo), .list(project: "Global"))
     }
 
@@ -54,6 +55,9 @@ final class EnvyCommandTests: XCTestCase {
         XCTAssertNotNil(usageError("set", "NOVALUE", on: &cfg))
         XCTAssertNotNil(usageError("set", "1BAD=x", on: &cfg))
         XCTAssertNotNil(usageError("add", "TOKEN=abc", "--secret", on: &cfg))
+        XCTAssertEqual(usageError("add", "TOKEN", "--generate", on: &cfg), "--generate goes with --secret: envy add NAME --secret --generate")
+        XCTAssertNotNil(usageError("set", "TOKEN=abc", "--generate", on: &cfg))
+        XCTAssertNotNil(usageError("remove", "TOKEN", "--generate", on: &cfg))
         XCTAssertNotNil(usageError("set", "A=1", "--global", "--project", "api", on: &cfg))
         XCTAssertNotNil(usageError("off", on: &cfg))
         XCTAssertNotNil(usageError("frobnicate", on: &cfg))
@@ -99,6 +103,18 @@ final class EnvyCommandTests: XCTestCase {
         let before = cfg
         let outcome = try run("add", "STRIPE_KEY", "--secret", on: &cfg)
         XCTAssertEqual(outcome.request, .pasteSecret(project: cfg.projects[0].id, key: "STRIPE_KEY"))
+        XCTAssertNil(outcome.actionName)
+        XCTAssertEqual(cfg, before)
+    }
+
+    func testAddSecretWithGenerateAsksTheAppToMakeOne() throws {
+        var cfg = config()
+        let before = cfg
+        let outcome = try run("add", "OPENAI_API_KEY", "--secret", "--generate", "--global", on: &cfg)
+        XCTAssertEqual(outcome.request, .pasteSecret(project: Project.globalID, key: "OPENAI_API_KEY", generate: true))
+        XCTAssertTrue(outcome.output.hasPrefix("Opened Envy with a random value for OPENAI_API_KEY in Global, for the user to accept."), outcome.output)
+        XCTAssertTrue(outcome.output.contains("already has a value there; saving replaces it."))
+        XCTAssertFalse(outcome.output.contains("sk-live-123"))
         XCTAssertNil(outcome.actionName)
         XCTAssertEqual(cfg, before)
     }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Envy.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -60,6 +61,32 @@ public sealed class AppState
         saveTimer.Stop();
         Store.Save();
     }
+
+    /// <summary>The generator's options as last used, kept in generator.json next to the settings.</summary>
+    public GeneratorOptions GeneratorOptions
+    {
+        get
+        {
+            if (generatorOptions is null)
+            {
+                try { generatorOptions = JsonSerializer.Deserialize(File.ReadAllText(Store.Paths.GeneratorFile), EnvyJson.Default.GeneratorOptions)?.Normalized(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+                generatorOptions ??= new();
+            }
+            return generatorOptions;
+        }
+        set
+        {
+            generatorOptions = value;
+            try
+            {
+                Directory.CreateDirectory(Store.Paths.SettingsDirectory);
+                PrivateFiles.AtomicWrite(Store.Paths.GeneratorFile, JsonSerializer.Serialize(value, EnvyJson.Default.GeneratorOptions));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        }
+    }
+    GeneratorOptions? generatorOptions;
 
     public void InspectAll()
     {
@@ -130,8 +157,8 @@ public sealed class AppState
         var (response, appRequest) = Store.HandleCommand(request);
         switch (appRequest)
         {
-            case AppRequest.PasteSecret(var project, var key):
-                _ = ShowWindowThen(project, () => Dialogs.EditVariable(this, project, null, new EnvVar(key, isSecret: true), requested: true));
+            case AppRequest.PasteSecret(var project, var key, var generate):
+                _ = ShowWindowThen(project, () => Dialogs.EditVariable(this, project, null, new EnvVar(key, isSecret: true), requested: true, generate: generate));
                 break;
             case AppRequest.Show(var project):
                 _ = ShowWindowThen(project, null);

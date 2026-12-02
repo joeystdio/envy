@@ -25,7 +25,7 @@ public class BashHookTests : TempDirectoryTest
     [Fact]
     public void LiteralValuesArriveByteForByte()
     {
-        string[] values = ["it's \"quoted\" $HOME `whoami` \\n", "line1\nline2", "trailing\\", "ünïcødé ✓", "$(echo hacked)", @"C:\Users\me;%PATH%"];
+        string[] values = ["it's \"quoted\" $HOME `whoami` \\n", "line1\nline2", "trailing\\", "ünïcødé ✓", "$(echo hacked)", @"C:\Users\me;%PATH%", GeneratorOptions.SymbolSet];
         Generate(GlobalOnly(values.Select((v, i) => new EnvVar($"V{i}", v)).ToArray()));
         var script = string.Join("\n", values.Select((_, i) => $"printf '<%s>\\n' \"$V{i}\""));
         Assert.Equal(string.Concat(values.Select(v => $"<{v}>\n")), Run(script));

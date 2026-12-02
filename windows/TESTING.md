@@ -63,6 +63,7 @@ Set-Content "$code\web\.env" "PORT=3000"
 4. Add to Global: `TOOLS` = `%USERPROFILE%\tools` with Expand on, and `PATH` = `%USERPROFILE%\envy-bin;%PATH%` with Expand on.
 5. Turn a single variable off with its checkbox; turn a project off with its switch (sidebar, header, and the tray icon's right-click menu).
 6. Ctrl+Z undoes the last step; Ctrl+Y redoes it.
+7. Generator: in a new secret's dialog, the Generate button next to the eye (tooltip "Generate a random value") opens a flyout with Password, Passphrase and Key. The preview shows digits in the accent colour and symbols in red, wraps long keys without cutting anything off, and changes with every option: Length 5–128, the four character sets (unticking the last one keeps lowercase), Minimum numbers and Minimum special (greyed out with their set off; 9 and 9 raise Length to 20), Avoid ambiguous characters, Words 3–20, a one-character Separator (typing replaces it), Capitalize, Include a number, Size and Format (Hex, Base64, Base64 URL-safe). ↻ makes another; Copy puts it on the clipboard but not in Win+V history. **Use Value** closes the flyout, fills Value and turns Expand off. Close and reopen Envy: the generator keeps the options (`%APPDATA%\Envy\generator.json`).
 
 ## 4. Shells
 
@@ -100,6 +101,7 @@ In a new PowerShell window, `cd $env:USERPROFILE\envy-test-code\web` (repeat the
 1. `(Get-Command envy -CommandType Application).Source` is `%LOCALAPPDATA%\Envy\shell\bin\envy.exe`, and that folder is on `PATH` once (`$env:PATH -split ';'`). Quit Envy from the tray first: `envy list` starts it in the notification area and answers within a few seconds. ★
 2. `envy set PORT=4000` → "Updated PORT in web." and the note about `envy exec`. Envy's window shows it at once, and **Ctrl+Z** in Envy undoes it as one step. `envy set API_TOKEN=x` is refused ("looks like a secret"); `envy set STRIPE_SECRET_KEY=x --project shop` is refused ("is a secret in shop"). ★
 3. `envy add OPENAI_API_KEY --secret` → Envy comes to the front with "New Variable in web": the name filled in, Secret on, the cursor in Value, a note that a command in your terminal asked for it, and **Add** greyed out until a value is pasted. Paste `sk-test-agent`, **Add**. `envy list web` shows `OPENAI_API_KEY  secret` and never the value.
+   `envy add JWT_SECRET --secret --generate` → the same dialog with a random value already in Value (the eye shows it) and a note that Envy made one. Enter does nothing; **Add** saves it. `envy add JWT_SECRET --generate` is refused ("--generate goes with --secret").
 4. `envy import .env --project lab` → names only, "Stored as secrets in Windows Credential Manager: …" for secret-looking ones, and the file is unchanged.
 5. `envy status` → "Envy loads here: Global, web (later ones win)", and since this window started before the changes, "missing …" with the `envy exec` hint. `envy exec -- pwsh -NoProfile -c '$env:PORT'` prints `4000`. ★
 6. `envy project add demo --folder .` in a folder no project has; `envy link --project demo` in another folder; `envy unlink --project demo`; `envy off PORT`; `envy on --project demo`; `envy remove PORT`. Each appears in Envy right away.

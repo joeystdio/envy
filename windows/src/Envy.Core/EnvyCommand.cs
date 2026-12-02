@@ -20,8 +20,11 @@ public sealed record CommandContext(IReadOnlyList<string> Directories, IReadOnly
 /// <summary>Something only the app's window can do.</summary>
 public abstract record AppRequest
 {
-    /// <summary>Ask the user to paste the value of a secret into the add-variable dialog.</summary>
-    public sealed record PasteSecret(Guid Project, string Key) : AppRequest;
+    /// <summary>
+    /// Ask the user to paste the value of a secret into the add-variable dialog, or with <paramref name="Generate"/>, to
+    /// accept a random one the dialog makes.
+    /// </summary>
+    public sealed record PasteSecret(Guid Project, string Key, bool Generate = false) : AppRequest;
     public sealed record Show(Guid? Project) : AppRequest;
 }
 
@@ -39,7 +42,8 @@ public abstract record EnvyCommand
     public sealed record Status : EnvyCommand;
     public sealed record ListVariables(string? Project) : EnvyCommand;
     public sealed record Set(IReadOnlyList<(string Key, string Value)> Assignments, CommandTarget Target, bool Expand, bool Plain) : EnvyCommand;
-    public sealed record AddSecret(string Key, CommandTarget Target) : EnvyCommand;
+    /// <summary>With <paramref name="Generate"/>, Envy fills in a random value for the user to accept instead of asking them to paste one.</summary>
+    public sealed record AddSecret(string Key, CommandTarget Target, bool Generate = false) : EnvyCommand;
     public sealed record Remove(IReadOnlyList<string> Keys, CommandTarget Target) : EnvyCommand;
     public sealed record Switch(IReadOnlyList<string> Keys, CommandTarget Target, bool On) : EnvyCommand;
     public sealed record AddProject(string Name, IReadOnlyList<string> Folders, bool Enabled) : EnvyCommand;
@@ -92,7 +96,7 @@ public abstract record EnvyCommand
                 case "--folder":
                     folders.Add(Absolute(Value(), cwd, home));
                     break;
-                case "--secret" or "--expand" or "--plain" or "--off" or "--keep-existing":
+                case "--secret" or "--generate" or "--expand" or "--plain" or "--off" or "--keep-existing":
                     flags.Add(arg);
                     break;
                 case "--help" or "-h":
@@ -129,13 +133,15 @@ public abstract record EnvyCommand
                 return new ListVariables(Scope(positional.FirstOrDefault()));
             case "set" or "add":
             {
+                if (flags.Contains("--generate") && !flags.Contains("--secret"))
+                    throw new EnvyUsageException("--generate goes with --secret: envy add NAME --secret --generate");
                 if (flags.Contains("--secret"))
                 {
-                    Allow(["--secret"]);
+                    Allow(["--secret", "--generate"]);
                     if (positional.Count != 1 || positional[0].Contains('='))
-                        throw new EnvyUsageException("Usage: envy add NAME --secret  (no value: the user pastes it into Envy)");
+                        throw new EnvyUsageException("Usage: envy add NAME --secret [--generate]  (no value: the user pastes it into Envy, or accepts one Envy makes)");
                     CheckKey(positional[0]);
-                    return new AddSecret(positional[0], target);
+                    return new AddSecret(positional[0], target, flags.Contains("--generate"));
                 }
                 Allow(["--expand", "--plain"]);
                 if (positional.Count == 0) throw new EnvyUsageException("Usage: envy set NAME=VALUE [NAME=VALUE…]");
@@ -258,14 +264,17 @@ public abstract record EnvyCommand
                 return new(string.Join("\n", lines), assignments.Count == 1 ? "Set Variable" : "Set Variables");
             }
 
-            case AddSecret(var key, var target):
+            case AddSecret(var key, var target, var generate):
             {
                 var p = Resolve(target, config, context, home);
                 var has = p.Variables.Any(v => EnvVar.SameKey(v.Key, key) && v.IsSecret && v.Value.Length > 0);
-                var output = $"Opened Envy so the user can paste the value of {key} into {p.Name}. It's kept in Windows Credential Manager; you won't see it.\n"
+                var opened = generate
+                    ? $"Opened Envy with a random value for {key} in {p.Name}, for the user to accept."
+                    : $"Opened Envy so the user can paste the value of {key} into {p.Name}.";
+                var output = $"{opened} It's kept in Windows Credential Manager; you won't see it.\n"
                     + (has ? $"{key} already has a value there; saving replaces it.\n" : "")
                     + $"Tell the user it's waiting for them, then check with: envy list {Quoted(p.Name)}";
-                return new(output, Request: new AppRequest.PasteSecret(p.Id, key));
+                return new(output, Request: new AppRequest.PasteSecret(p.Id, key, generate));
             }
 
             case Remove(var keys, var target):
@@ -479,6 +488,8 @@ public abstract record EnvyCommand
         --project NAME, or --global for every terminal)
           envy set NAME=VALUE [...]        add or update plain variables; --expand evaluates %VARS% and $VARS in the value
           envy add NAME --secret           ask the user to paste a secret into Envy (it goes to Windows Credential Manager)
+          envy add NAME --secret --generate
+                                           the same, with a random value Envy makes for the user to accept
           envy remove NAME [...]           delete variables
           envy on|off NAME [...]           switch variables on or off; with only --project, the whole project
           envy import FILE                 move a .env, .envrc or appsettings.json into Envy; secrets go to Credential Manager

@@ -41,6 +41,8 @@ public sealed class AppPaths
     public string OnboardedMarker => Path.Combine(SettingsDirectory, ".onboarded");
     /// <summary>Exists once you've answered the offer to teach coding agents about Envy.</summary>
     public string AgentOfferMarker => Path.Combine(SettingsDirectory, ".agents-offered");
+    /// <summary>The generator's options as last used.</summary>
+    public string GeneratorFile => Path.Combine(SettingsDirectory, "generator.json");
     /// <summary>A copy of the AutoRun value before Envy last changed it.</summary>
     public string AutoRunBackup => Path.Combine(SettingsDirectory, "AutoRun.envy-backup");
 

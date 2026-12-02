@@ -28,13 +28,16 @@ public static partial class Dialogs
     /// <param name="template">Starting values for a new variable.</param>
     /// <param name="requested">Opened by the envy command for a coding agent: the value must be pasted before Add works,
     /// since the dialog can pop up while you're typing elsewhere, and a stray Enter shouldn't save it empty.</param>
-    public static async Task EditVariable(AppState state, Guid projectId, Guid? variableId, EnvVar? template = null, bool requested = false)
+    /// <param name="generate">Fill in a random value when the dialog opens (envy add --secret --generate).</param>
+    public static async Task EditVariable(AppState state, Guid projectId, Guid? variableId, EnvVar? template = null, bool requested = false, bool generate = false)
     {
         if (state.XamlRoot is not { } root || state.Store.Config.Find(projectId) is not { } project) return;
         var isNew = variableId is null;
         var draft = variableId is { } id && project.Variables.Find(v => v.Id == id) is { } existing ? existing with { }
             : template is not null ? template with { Id = Guid.NewGuid() } : new EnvVar("");
         var secretTouched = !isNew || template is not null;
+        // A generated value is used as it is, so a $ or % in it is never expanded.
+        if (generate && template is not null) draft = draft with { Value = SecretGenerator.Generate(state.GeneratorOptions), Expands = false };
         Action validate = () => { };
         Control? valueBox = null;
         var reveal = false;
@@ -45,12 +48,22 @@ public static partial class Dialogs
         var secret = new ToggleSwitch { Header = "Secret", OnContent = "Kept in Credential Manager instead of the settings file, and hidden in Envy.", OffContent = "Kept in the settings file and shown in Envy.", IsOn = draft.IsSecret };
         var expand = new ToggleSwitch { Header = "Expand variables", OnContent = "%NAME%, $NAME, ${NAME} and ~ are filled in when a shell loads it.", OffContent = "The value is used exactly as typed.", IsOn = draft.Expands };
         var note = new TextBox { Header = "Note", PlaceholderText = "Optional", Text = draft.Note };
+        Flyout? generator = null; // BuildValue puts it on the value's Generate button
+        generator = GeneratorFlyout(state, value =>
+        {
+            draft.Value = value;
+            draft.Expands = false;
+            expand.IsOn = false;
+            BuildValue();
+            validate();
+        });
 
         void BuildValue()
         {
             valueHost.Children.Clear();
             valueHost.ColumnDefinitions.Clear();
             valueHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            valueHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             valueHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             if (draft.IsSecret && !reveal)
             {
@@ -73,6 +86,11 @@ public static partial class Dialogs
                 eye.VerticalAlignment = VerticalAlignment.Bottom;
                 Grid.SetColumn(eye, 1);
                 valueHost.Children.Add(eye);
+                var wand = UI.IconButton(UI.Sparkle, "Generate a random value", () => { });
+                wand.Flyout = generator;
+                wand.VerticalAlignment = VerticalAlignment.Bottom;
+                Grid.SetColumn(wand, 2);
+                valueHost.Children.Add(wand);
             }
         }
         BuildValue();
@@ -80,12 +98,15 @@ public static partial class Dialogs
         var panel = UI.Column(12, name, nameHint, valueHost, secret, expand, note);
         if (requested)
         {
-            panel.Children.Insert(0, UI.WrapRow(UI.Icon(UI.Terminal, 16, UI.Accent),
-                UI.Text($"A command in your terminal asked for {draft.Key}. Paste its value here: it goes to Windows Credential Manager, and the agent never sees it.", color: UI.Secondary)));
+            panel.Children.Insert(0, UI.WrapRow(UI.Icon(UI.Terminal, 16, UI.Accent), UI.Text(generate
+                ? $"A command in your terminal asked for a random value for {draft.Key}. Envy made one: check it, then click Add. It goes to Windows Credential Manager, and the agent never sees it."
+                : $"A command in your terminal asked for {draft.Key}. Paste its value here: it goes to Windows Credential Manager, and the agent never sees it.", color: UI.Secondary)));
         }
         var dialog = UI.Dialog(root, isNew ? $"New Variable in {project.Name}" : "Edit Variable", panel, 520);
         dialog.PrimaryButtonText = isNew ? "Add" : "Save";
         if (isNew && !requested) dialog.SecondaryButtonText = "Add & New";
+        // A generated value is there from the start, and Enter mustn't save it while you're typing elsewhere.
+        if (generate) dialog.DefaultButton = ContentDialogButton.None;
         dialog.CloseButtonText = "Cancel";
 
         void Validate()

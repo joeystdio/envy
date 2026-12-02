@@ -167,6 +167,14 @@ public static class UI
         Clipboard.SetContent(package);
     }
 
+    /// <summary>Copies a secret, kept out of clipboard history and off your other devices.</summary>
+    public static void CopySecret(string text)
+    {
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
+    }
+
     public static async Task<string?> ClipboardText()
     {
         var content = Clipboard.GetContent();
