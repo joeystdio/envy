@@ -17,6 +17,10 @@ public sealed class VariableRow : Grid
     readonly Grid valueHost = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly TextBox note = new() { BorderThickness = new Thickness(0), Background = Transparent, PlaceholderText = "", VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel options = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+    // Made once and updated in place, so one that has the focus keeps it when it's clicked or pressed.
+    readonly Button secret;
+    readonly Button expand;
+    Button? eye;
     bool updating;
     // What in the row got the focus last, and when: a double-click whose first click focused a text box opens the editor.
     DependencyObject? focused;
@@ -61,6 +65,24 @@ public sealed class VariableRow : Grid
         SetColumn(note, 4);
         Children.Add(note);
         note.Foreground = UI.Secondary;
+
+        secret = UI.IconButton(UI.Lock, "", () =>
+        {
+            if (Variable is { } v) state.Store.UpdateVariables(new HashSet<Guid> { VariableId }, projectId, v.IsSecret ? "Make Plain" : "Make Secret", x => x.IsSecret = !x.IsSecret);
+        }, 13);
+        options.Children.Add(secret);
+        expand = new Button
+        {
+            Content = new TextBlock { Text = "$", FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 14 },
+            Padding = new Thickness(8, 4, 8, 4),
+            Background = Transparent,
+            BorderThickness = new Thickness(0),
+        };
+        expand.Click += (_, _) =>
+        {
+            if (Variable is { } v) state.Store.UpdateVariables(new HashSet<Guid> { VariableId }, projectId, v.Expands ? "Use Literal Value" : "Expand Variables", x => x.Expands = !x.Expands);
+        };
+        options.Children.Add(expand);
 
         enabled.Click += (_, _) => state.Store.UpdateVariables(new HashSet<Guid> { VariableId }, projectId, enabled.IsChecked == true ? "Turn On" : "Turn Off", v => v.IsEnabled = enabled.IsChecked == true);
         name.TextChanged += (_, _) => { if (!updating) Edit(v => v.Key = name.Text); };
@@ -153,7 +175,7 @@ public sealed class VariableRow : Grid
         if (name.Text != v.Key) name.Text = v.Key;
         if (note.Text != v.Note) note.Text = v.Note;
         BuildValue(v);
-        BuildOptions(v);
+        UpdateOptions(v);
         updating = false;
         RefreshWarnings();
     }
@@ -188,12 +210,16 @@ public sealed class VariableRow : Grid
             field = box;
         }
         valueHost.Children.Add(field);
+        eye = null;
         if (v.IsSecret)
         {
-            var eye = UI.IconButton(isRevealed ? UI.EyeOff : UI.Eye, isRevealed ? "Hide value" : "Show value", () =>
+            eye = UI.IconButton(isRevealed ? UI.EyeOff : UI.Eye, isRevealed ? "Hide value" : "Show value", () =>
             {
+                // The eye is made again with the value; the focus goes to the new one.
+                var how = eye?.FocusState ?? FocusState.Unfocused;
                 if (!revealed.Remove(v.Id)) revealed.Add(v.Id);
                 if (Variable is { } current) BuildValue(current);
+                if (how != FocusState.Unfocused) eye?.Focus(how);
             }, 12);
             eye.Foreground = UI.Secondary;
             SetColumn(eye, 1);
@@ -201,28 +227,20 @@ public sealed class VariableRow : Grid
         }
     }
 
-    void BuildOptions(EnvVar v)
+    void UpdateOptions(EnvVar v)
     {
-        options.Children.Clear();
-        var secret = UI.IconButton(v.IsSecret ? UI.Lock : UI.Unlock,
-            v.IsSecret ? "Secret: kept in Credential Manager and hidden here. Click to make it plain." : "Plain value. Click to keep it in Credential Manager and hide it.",
-            () => state.Store.UpdateVariables(new HashSet<Guid> { VariableId }, projectId, v.IsSecret ? "Make Plain" : "Make Secret", x => x.IsSecret = !x.IsSecret), 13);
+        ((FontIcon)secret.Content).Glyph = v.IsSecret ? UI.Lock : UI.Unlock;
+        var secretTip = v.IsSecret
+            ? "Secret: kept in Credential Manager and hidden here. Click to make it plain."
+            : "Plain value. Click to keep it in Credential Manager and hide it.";
+        UI.SetToolTip(secret, secretTip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(secret, secretTip);
         secret.Foreground = v.IsSecret ? UI.Accent : UI.Tertiary;
-        options.Children.Add(secret);
 
-        var expand = new Button
-        {
-            Content = new TextBlock { Text = "$", FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 14 },
-            Padding = new Thickness(8, 4, 8, 4),
-            Background = Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = v.Expands ? UI.Accent : UI.Tertiary,
-        };
+        expand.Foreground = v.Expands ? UI.Accent : UI.Tertiary;
         UI.SetToolTip(expand, v.Expands
             ? "Expands %NAME%, $NAME, ${NAME} and ~ when a shell loads it. Click to use the value literally."
             : "Literal value. Click to expand %NAME%, $NAME, ${NAME} and ~ when a shell loads it.");
-        expand.Click += (_, _) => state.Store.UpdateVariables(new HashSet<Guid> { VariableId }, projectId, v.Expands ? "Use Literal Value" : "Expand Variables", x => x.Expands = !x.Expands);
-        options.Children.Add(expand);
     }
 
     public void RefreshWarnings()

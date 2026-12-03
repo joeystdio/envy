@@ -225,21 +225,22 @@ public sealed class ProjectPage : Grid
     void SyncRows()
     {
         if (Project is not { } p) return;
-        tableArea.Children.Clear();
-        if (p.Variables.Count == 0)
-        {
-            tableArea.Children.Add(EmptyState(p));
-            return;
-        }
-
         var query = search.Text.Trim();
         var visible = p.Variables.Where(v => query.Length == 0
             || v.Key.Contains(query, StringComparison.OrdinalIgnoreCase)
             || v.Note.Contains(query, StringComparison.OrdinalIgnoreCase)
             || (!v.IsSecret && v.Value.Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
 
-        // Rows are rebuilt (they're cheap); what's revealed and selected carries over, and so does the focus: after the
-        // lock or $ is clicked or pressed with Enter, it stays on that button instead of jumping to the sidebar.
+        // A change that keeps the same rows, such as turning one on or making it secret, updates them in place: the
+        // checkbox, lock or $ that was clicked or pressed keeps the focus, and so does a row after its menu closes.
+        if (p.Variables.Count > 0 && tableArea.Children.Contains(table) && visible.Select(v => v.Id).SequenceEqual(rows.Select(r => r.VariableId)))
+        {
+            foreach (var row in rows) row.Update();
+            return;
+        }
+
+        // Otherwise the rows are rebuilt; what's revealed and selected carries over, and so does the focus. It's read
+        // before the table leaves the screen, which moves it elsewhere.
         var selected = list.SelectedItems.OfType<VariableRow>().Select(r => r.VariableId).ToHashSet();
         var focus = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
         (Guid Id, int Place, FocusState How)? keep = null;
@@ -250,6 +251,15 @@ public sealed class ProjectPage : Grid
                 keep = (r.VariableId, place, how);
                 break;
             }
+        tableArea.Children.Clear();
+        if (p.Variables.Count == 0)
+        {
+            rows.Clear();
+            list.Items.Clear();
+            tableArea.Children.Add(EmptyState(p));
+            return;
+        }
+
         list.Items.Clear();
         rows.Clear();
         foreach (var v in visible)
