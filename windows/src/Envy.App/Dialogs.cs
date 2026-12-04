@@ -1,6 +1,7 @@
 using Envy.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace Envy.App;
@@ -19,8 +20,16 @@ public static partial class Dialogs
         while (wait && open) await Task.Delay(250);
         if (open) return ContentDialogResult.None;
         open = true;
+        // The dialog gives the focus back by itself, but not always: after a double-click and then an Enter on a row, it
+        // went to the sidebar, where the arrow keys switch projects. So it goes back to what had it here too.
+        var before = dialog.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Control : null;
+        var how = before?.FocusState is { } state and not FocusState.Unfocused ? state : FocusState.Programmatic;
         try { return await dialog.ShowAsync(); }
-        finally { open = false; }
+        finally
+        {
+            open = false;
+            if (before is { IsLoaded: true }) before.Focus(how);
+        }
     }
 
     // Variable editor

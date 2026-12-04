@@ -56,6 +56,14 @@ public sealed class ProjectPage : Grid
         };
         // The list handles Enter itself (it only moves the focus rectangle), so the page asks to see handled keys too.
         list.AddHandler(KeyDownEvent, new KeyEventHandler(OnListKeyDown), true);
+        // Shift+F10 and the menu key ask the focused list item for its menu, but the menu belongs to the row inside it.
+        list.ContextRequested += (_, e) =>
+        {
+            if (e.OriginalSource is not ListViewItem { Content: VariableRow { ContextFlyout: { } menu } } item) return;
+            e.Handled = true;
+            if (e.TryGetPosition(item, out var at)) menu.ShowAt(item, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = at });
+            else menu.ShowAt(item);
+        };
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         table.Children.Add(VariableRow.HeaderRow());
