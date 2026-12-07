@@ -7,10 +7,9 @@ struct VariableEditorSheet: View {
     let variableID: UUID?
     /// Starting values for a new variable.
     var template: EnvVar? = nil
-    /// Opened by the envy command on behalf of a coding agent.
-    var requested = false
-    /// Fill in a random value when the sheet opens (envy add --secret --generate).
-    var generateOnAppear = false
+    /// Opened by the envy command on behalf of a coding agent. With `generate`, a random value is filled in when the
+    /// sheet opens (envy add --secret --generate).
+    var prompt: SecretPrompts.Prompt? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft = EnvVar(key: "")
@@ -22,6 +21,8 @@ struct VariableEditorSheet: View {
     @FocusState private var valueFocused: Bool
 
     private var isNew: Bool { variableID == nil }
+    private var requested: Bool { prompt != nil }
+    private var generateOnAppear: Bool { prompt?.generate ?? false }
     private var trimmedKey: String { draft.key.trimmingCharacters(in: .whitespaces) }
     private var keyProblem: String? { trimmedKey.isEmpty ? nil : EnvVar.keyProblem(trimmedKey) }
     /// A requested secret needs its value: the sheet can pop up while the user is typing elsewhere, and a stray
@@ -36,15 +37,25 @@ struct VariableEditorSheet: View {
             Text(isNew ? "New Variable in \(store.project(projectID)?.name ?? "")" : "Edit Variable")
                 .font(.headline)
                 .padding([.horizontal, .top], 20)
-            if requested {
-                Label(generateOnAppear
-                      ? "A command in your terminal asked for a random value for \(draft.key). Envy made one: check it, then click Add. It goes to your Keychain, and the agent never sees it."
-                      : "A command in your terminal asked for \(draft.key). Paste its value here: it goes to your Keychain, and the agent never sees it.",
-                      systemImage: "terminal")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding([.horizontal, .top], 20)
+            if let prompt {
+                Label {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(generateOnAppear
+                             ? "A command in your terminal asked for a random value for \(draft.key). Envy made one: check it, then click Add. It goes to your Keychain, and the agent never sees it."
+                             : "A command in your terminal asked for \(draft.key). Paste its value here: it goes to your Keychain, and the agent never sees it.")
+                        // Kept up to date while the sheet is open: an agent may ask for more meanwhile.
+                        let more = store.secretPrompts.behind(prompt)
+                        if more > 0 {
+                            Text("\(more) more \(more == 1 ? "secret is" : "secrets are") waiting after this one.")
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "terminal")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding([.horizontal, .top], 20)
             }
             Form {
                 Section {
@@ -102,8 +113,11 @@ struct VariableEditorSheet: View {
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) {
+                    if let prompt { store.finishPrompt(prompt) }
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
                 if isNew && !requested {
                     Button("Add & New") {
                         save()
@@ -115,6 +129,7 @@ struct VariableEditorSheet: View {
                 }
                 Button(isNew ? "Add" : "Save") {
                     save()
+                    if let prompt { store.finishPrompt(prompt) }
                     dismiss()
                 }
                 // A generated value is there from the start, and Return mustn't save it while you're typing elsewhere.

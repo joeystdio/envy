@@ -35,12 +35,16 @@ public static partial class Dialogs
     // Variable editor
 
     /// <param name="template">Starting values for a new variable.</param>
-    /// <param name="requested">Opened by the envy command for a coding agent: the value must be pasted before Add works,
-    /// since the dialog can pop up while you're typing elsewhere, and a stray Enter shouldn't save it empty.</param>
-    /// <param name="generate">Fill in a random value when the dialog opens (envy add --secret --generate).</param>
-    public static async Task EditVariable(AppState state, Guid projectId, Guid? variableId, EnvVar? template = null, bool requested = false, bool generate = false)
+    /// <param name="prompt">Opened by the envy command for a coding agent: the value must be pasted before Add works,
+    /// since the dialog can pop up while you're typing elsewhere, and a stray Enter shouldn't save it empty. With
+    /// Generate, a random value is filled in when the dialog opens (envy add --secret --generate). Adding or cancelling
+    /// takes the prompt out of the line.</param>
+    /// <returns>Whether the dialog could be shown.</returns>
+    public static async Task<bool> EditVariable(AppState state, Guid projectId, Guid? variableId, EnvVar? template = null, SecretPrompts.Prompt? prompt = null)
     {
-        if (state.XamlRoot is not { } root || state.Store.Config.Find(projectId) is not { } project) return;
+        if (state.XamlRoot is not { } root || state.Store.Config.Find(projectId) is not { } project) return false;
+        var requested = prompt is not null;
+        var generate = prompt?.Generate ?? false;
         var isNew = variableId is null;
         var draft = variableId is { } id && project.Variables.Find(v => v.Id == id) is { } existing ? existing with { }
             : template is not null ? template with { Id = Guid.NewGuid() } : new EnvVar("");
@@ -111,6 +115,19 @@ public static partial class Dialogs
                 ? $"A command in your terminal asked for a random value for {draft.Key}. Envy made one: check it, then click Add. It goes to Windows Credential Manager, and the agent never sees it."
                 : $"A command in your terminal asked for {draft.Key}. Paste its value here: it goes to Windows Credential Manager, and the agent never sees it.", color: UI.Secondary)));
         }
+        // How many more secrets the envy command asked for, kept up to date while the dialog is open.
+        var more = UI.Text("", color: UI.Secondary);
+        void CountWaiting()
+        {
+            var n = prompt is null ? 0 : state.Store.Prompts.Behind(prompt);
+            more.Text = n > 0 ? $"{n} more {(n == 1 ? "secret is" : "secrets are")} waiting after this one." : "";
+            more.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (requested)
+        {
+            panel.Children.Insert(1, more);
+            CountWaiting();
+        }
         var dialog = UI.Dialog(root, isNew ? $"New Variable in {project.Name}" : "Edit Variable", panel, 520);
         dialog.PrimaryButtonText = isNew ? "Add" : "Save";
         if (isNew && !requested) dialog.SecondaryButtonText = "Add & New";
@@ -170,7 +187,19 @@ public static partial class Dialogs
             if (template is not null && valueBox is not null) valueBox.Focus(FocusState.Programmatic);
             else name.Focus(FocusState.Programmatic);
         };
-        if (await Show(dialog, wait: requested) == ContentDialogResult.Primary) Save();
+        if (requested) state.Store.Prompts.Changed += CountWaiting;
+        try
+        {
+            if (await Show(dialog, wait: requested) == ContentDialogResult.Primary) Save();
+        }
+        finally
+        {
+            if (requested) state.Store.Prompts.Changed -= CountWaiting;
+        }
+        // Only once the user added or cancelled: if the dialog couldn't open (an alert shown outside Show was up), the
+        // prompt stays in line for the next envy add --secret.
+        if (prompt is not null) state.Store.Prompts.Finish(prompt);
+        return true;
     }
 
     // Import .env / appsettings.json

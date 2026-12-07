@@ -150,6 +150,9 @@ public sealed class EnvyStore
 
     // The envy command
 
+    /// <summary>Secrets the envy command asked for, which the app shows one at a time.</summary>
+    public SecretPrompts Prompts { get; } = new();
+
     /// <summary>
     /// Runs one envy command. A change is one undoable step, saved right away so the next envy exec sees it. The
     /// request, if any, is for the window: a dialog to paste a secret into, or the window itself.
@@ -160,7 +163,7 @@ public sealed class EnvyStore
         {
             var command = EnvyCommand.Parse(request.Arguments, request.Context.Directories.FirstOrDefault() ?? Paths.Home, Paths.Home);
             var updated = Config.Clone();
-            var outcome = command.Run(updated, request.CommandContext, Paths.Home);
+            var outcome = command.Run(updated, request.CommandContext, Paths.Home, Prompts);
             if (outcome.ActionName is { } actionName && !updated.ContentEquals(Config))
             {
                 if (SecretsLocked)

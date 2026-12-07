@@ -218,8 +218,15 @@ public enum EnvyCommand: Equatable, Sendable {
         case show(project: UUID?)
     }
 
-    /// Runs the command against `config`. Reads a file only for `import`.
+    /// Runs the command against `config`, with no other secret prompts waiting.
     public func run(on config: inout EnvConfig, context: Context) throws -> Outcome {
+        var prompts = SecretPrompts()
+        return try run(on: &config, prompts: &prompts, context: context)
+    }
+
+    /// Runs the command against `config`. `envy add --secret` joins `prompts`, the secrets waiting for the user.
+    /// Reads a file only for `import`.
+    public func run(on config: inout EnvConfig, prompts: inout SecretPrompts, context: Context) throws -> Outcome {
         switch self {
         case .help:
             return Outcome(output: Self.helpText)
@@ -267,11 +274,10 @@ public enum EnvyCommand: Equatable, Sendable {
         case .addSecret(let key, let target, let generate):
             let p = try Self.resolve(target, in: config, context: context)
             let has = p.variables.contains { $0.key == key && $0.isSecret && !$0.value.isEmpty }
-            let opened = generate
-                ? "Opened Envy with a random value for \(key) in \(p.name), for the user to accept."
-                : "Opened Envy so the user can paste the value of \(key) into \(p.name)."
+            let place = prompts.add(SecretPrompts.Prompt(project: p.id, key: key, generate: generate))
+            let asked = Self.asked(key: key, project: p.name, generate: generate, ahead: place.ahead, added: place.added)
             let output = """
-            \(opened) It's kept in the Keychain; you won't see it.
+            \(asked) It's kept in the Keychain; you won't see it.
             \(has ? "\(key) already has a value there; saving replaces it.\n" : "")Tell the user it's waiting for them, then check with: envy list \(Self.quoted(p.name))
             """
             return Outcome(output: output, request: .pasteSecret(project: p.id, key: key, generate: generate))
@@ -441,6 +447,25 @@ public enum EnvyCommand: Equatable, Sendable {
         return notes
     }
 
+    /// What `envy add --secret` did, given its place among the secret prompts waiting for the user.
+    static func asked(key: String, project: String, generate: Bool, ahead: Int, added: Bool) -> String {
+        let before = "the \(ahead) prompt\(ahead == 1 ? "" : "s") before it"
+        if !added {
+            return ahead == 0
+                ? "Envy is already asking the user for \(key) in \(project), so it didn't ask again."
+                : "Envy already has \(key) in \(project) waiting for the user, after \(before), so it didn't ask again."
+        }
+        if ahead == 0 {
+            return generate
+                ? "Opened Envy with a random value for \(key) in \(project), for the user to accept."
+                : "Opened Envy so the user can paste the value of \(key) into \(project)."
+        }
+        let what = generate
+            ? "to accept a random value for \(key) in \(project)"
+            : "to paste the value of \(key) into \(project)"
+        return "Envy asks the user \(what) after \(before): it shows one at a time, in the order asked."
+    }
+
     static func names(_ keys: [String]) -> String { keys.joined(separator: ", ") }
 
     static func quoted(_ name: String) -> String {
@@ -500,6 +525,9 @@ public enum EnvyCommand: Equatable, Sendable {
         ~/.config/envy/vars.sh (it holds them in plain text).
       - Never put secrets in .env files, shell startup files, code or commits, and never ask the user to paste one
         into the chat. Run envy add NAME --secret and let the user paste it into Envy.
+      - Several secrets: run envy add NAME --secret for each, one after another. Envy shows the prompts one at a
+        time, in that order, so tell the user how many are waiting. Each name shows up in envy list PROJECT once
+        it's saved; one still missing after the user is done was cancelled.
       - Prefer Envy over creating .env files or adding exports to ~/.zshrc. Found a .env? Offer envy import.
       - Ask the user before removing variables or switching things off.
       - If envy says a sandbox blocks it, run the same command again with permission to run outside the

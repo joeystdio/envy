@@ -99,6 +99,9 @@ public enum AgentInstructions {
     - Secrets: never ask the user to paste one into the chat, and never write one into a file. Run \
     `envy add NAME --secret`: Envy opens for the user to paste it, so tell them it's waiting. For a new random value, \
     such as a signing key or a local database password, add `--generate`: Envy makes one for the user to accept.
+    - Several secrets: run `envy add NAME --secret` for each, one after another. Envy shows the prompts one at a time, \
+    in that order, so tell the user how many are waiting. Each name shows up in `envy list PROJECT` once it's saved; \
+    one still missing after the user is done was cancelled.
     - Found a `.env` file: offer `envy import FILE`, which moves its values into Envy without showing them.
     - Your environment was fixed when you started. After a change, run commands as `envy exec -- <command>`.
     - Never print secret values: no `echo` of secret variables, no unfiltered `env` or `printenv`, and don't \

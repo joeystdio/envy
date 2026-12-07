@@ -18,7 +18,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 540)
-        .sheet(item: $store.activeSheet) { sheet in
+        .sheet(item: $store.activeSheet, onDismiss: { store.showNextPrompt() }) { sheet in
             sheetView(sheet).environment(store)
         }
         .onAppear {
@@ -45,8 +45,8 @@ struct ContentView: View {
         case .scanProjects: ProjectScanSheet()
         case .newProject: NewProjectSheet()
         case .addVariable(let project): VariableEditorSheet(projectID: project, variableID: nil)
-        case .pasteSecret(let project, let key, let generate):
-            VariableEditorSheet(projectID: project, variableID: nil, template: EnvVar(key: key, isSecret: true), requested: true, generateOnAppear: generate)
+        case .pasteSecret(let prompt):
+            VariableEditorSheet(projectID: prompt.project, variableID: nil, template: EnvVar(key: prompt.key, isSecret: true), prompt: prompt)
         case .editVariable(let project, let variable): VariableEditorSheet(projectID: project, variableID: variable)
         case .importEnv(let project, let text): ImportSheet(projectID: project, text: text)
         case .copyFrom(let project): CopyFromProjectSheet(targetID: project)

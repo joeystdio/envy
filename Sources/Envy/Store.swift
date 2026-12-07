@@ -13,7 +13,7 @@ enum AppSheet: Identifiable {
     case newProject
     case addVariable(UUID)
     /// A secret the envy command asked the user to paste, or with `generate`, to accept a random value for.
-    case pasteSecret(UUID, String, generate: Bool)
+    case pasteSecret(SecretPrompts.Prompt)
     case editVariable(UUID, UUID)
     case importEnv(UUID, String)
     case copyFrom(UUID)
@@ -26,7 +26,7 @@ enum AppSheet: Identifiable {
         case .scanProjects: "scan-projects"
         case .newProject: "new-project"
         case .addVariable(let p): "add-\(p)"
-        case .pasteSecret(let p, let key, let generate): "paste-\(p)-\(key)-\(generate)"
+        case .pasteSecret(let p): "paste-\(p.project)-\(p.key)-\(p.generate)"
         case .editVariable(let p, let v): "edit-\(p)-\(v)"
         case .importEnv(let p, _): "import-\(p)"
         case .copyFrom(let p): "copy-\(p)"
@@ -46,6 +46,8 @@ final class Store {
     }
     var selection: SidebarItem? = .project(Project.globalID)
     var activeSheet: AppSheet?
+    /// Secrets the envy command asked for, shown one at a time.
+    private(set) var secretPrompts = SecretPrompts()
     private(set) var problem: String?
     private(set) var secretsLocked = false
     private(set) var lastWrite: Date?
@@ -214,7 +216,9 @@ final class Store {
         do {
             let command = try EnvyCommand.parse(request.arguments, cwd: request.context.directories.first ?? paths.home.path)
             var updated = config
-            let outcome = try command.run(on: &updated, context: request.commandContext)
+            var prompts = secretPrompts
+            let outcome = try command.run(on: &updated, prompts: &prompts, context: request.commandContext)
+            secretPrompts = prompts
             if let actionName = outcome.actionName, updated != config {
                 guard !secretsLocked else {
                     return CommandResponse(error: "Envy can't read your secrets from the Keychain, so it can't change anything right now. Open Envy and choose Try Again.", exitCode: 1)
@@ -226,9 +230,8 @@ final class Store {
                 }
             }
             switch outcome.request {
-            case .pasteSecret(let id, let key, let generate)?:
-                selection = .project(id)
-                activeSheet = .pasteSecret(id, key, generate: generate)
+            case .pasteSecret?:
+                showNextPrompt()
                 showWindow?()
                 return CommandResponse(output: outcome.output, activate: true)
             case .show(let id)?:
@@ -243,6 +246,18 @@ final class Store {
         } catch {
             return CommandResponse(error: error.localizedDescription, exitCode: 1)
         }
+    }
+
+    /// Shows the oldest secret prompt, once no other sheet is open. Called again whenever a sheet closes.
+    func showNextPrompt() {
+        guard activeSheet == nil, let prompt = secretPrompts.next(in: config) else { return }
+        selection = .project(prompt.project)
+        activeSheet = .pasteSecret(prompt)
+    }
+
+    /// The user added or cancelled a secret prompt; the next one shows once its sheet has closed.
+    func finishPrompt(_ prompt: SecretPrompts.Prompt) {
+        secretPrompts.finish(prompt)
     }
 
     // MARK: Undoable changes

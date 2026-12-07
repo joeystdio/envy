@@ -211,8 +211,11 @@ public abstract record EnvyCommand
 
     // Running
 
-    /// <summary>Runs the command against <paramref name="config"/>, which it changes in place. Reads a file only for import.</summary>
-    public CommandOutcome Run(EnvConfig config, CommandContext context, string? home = null)
+    /// <summary>
+    /// Runs the command against <paramref name="config"/>, which it changes in place. envy add --secret joins
+    /// <paramref name="prompts"/>, the secrets waiting for the user (none when it's left out). Reads a file only for import.
+    /// </summary>
+    public CommandOutcome Run(EnvConfig config, CommandContext context, string? home = null, SecretPrompts? prompts = null)
     {
         switch (this)
         {
@@ -268,10 +271,8 @@ public abstract record EnvyCommand
             {
                 var p = Resolve(target, config, context, home);
                 var has = p.Variables.Any(v => EnvVar.SameKey(v.Key, key) && v.IsSecret && v.Value.Length > 0);
-                var opened = generate
-                    ? $"Opened Envy with a random value for {key} in {p.Name}, for the user to accept."
-                    : $"Opened Envy so the user can paste the value of {key} into {p.Name}.";
-                var output = $"{opened} It's kept in Windows Credential Manager; you won't see it.\n"
+                var (ahead, added) = (prompts ?? new SecretPrompts()).Add(new(p.Id, key, generate));
+                var output = $"{Asked(key, p.Name, generate, ahead, added)} It's kept in Windows Credential Manager; you won't see it.\n"
                     + (has ? $"{key} already has a value there; saving replaces it.\n" : "")
                     + $"Tell the user it's waiting for them, then check with: envy list {Quoted(p.Name)}";
                 return new(output, Request: new AppRequest.PasteSecret(p.Id, key, generate));
@@ -450,6 +451,22 @@ public abstract record EnvyCommand
         return notes;
     }
 
+    /// <summary>What envy add --secret did, given its place among the secret prompts waiting for the user.</summary>
+    static string Asked(string key, string project, bool generate, int ahead, bool added)
+    {
+        var before = $"the {ahead} prompt{(ahead == 1 ? "" : "s")} before it";
+        if (!added)
+            return ahead == 0
+                ? $"Envy is already asking the user for {key} in {project}, so it didn't ask again."
+                : $"Envy already has {key} in {project} waiting for the user, after {before}, so it didn't ask again.";
+        if (ahead == 0)
+            return generate
+                ? $"Opened Envy with a random value for {key} in {project}, for the user to accept."
+                : $"Opened Envy so the user can paste the value of {key} into {project}.";
+        var what = generate ? $"to accept a random value for {key} in {project}" : $"to paste the value of {key} into {project}";
+        return $"Envy asks the user {what} after {before}: it shows one at a time, in the order asked.";
+    }
+
     static string Names(IEnumerable<string> keys) => string.Join(", ", keys);
 
     static string Quoted(string name) => name.Contains(' ') ? $"\"{name}\"" : name;
@@ -507,6 +524,9 @@ public abstract record EnvyCommand
             Get-ChildItem Env:, and don't read the files in %LOCALAPPDATA%\Envy\shell (they hold them in plain text).
           - Never put secrets in .env files, PowerShell profiles, ~/.bashrc, setx, code or commits, and never ask the
             user to paste one into the chat. Run envy add NAME --secret and let the user paste it into Envy.
+          - Several secrets: run envy add NAME --secret for each, one after another. Envy shows the prompts one at a
+            time, in that order, so tell the user how many are waiting. Each name shows up in envy list PROJECT once
+            it's saved; one still missing after the user is done was cancelled.
           - Prefer Envy over creating .env files, running setx or adding variables to shell profiles. Found a .env?
             Offer envy import.
           - Ask the user before removing variables or switching things off.

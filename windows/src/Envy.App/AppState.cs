@@ -157,14 +157,38 @@ public sealed class AppState
         var (response, appRequest) = Store.HandleCommand(request);
         switch (appRequest)
         {
-            case AppRequest.PasteSecret(var project, var key, var generate):
-                _ = ShowWindowThen(project, () => Dialogs.EditVariable(this, project, null, new EnvVar(key, isSecret: true), requested: true, generate: generate));
+            case AppRequest.PasteSecret:
+                _ = ShowPrompts();
                 break;
             case AppRequest.Show(var project):
                 _ = ShowWindowThen(project, null);
                 break;
         }
         return response;
+    }
+
+    bool showingPrompts;
+
+    /// <summary>
+    /// Shows the secrets the envy command asked for, one dialog at a time, oldest first. Each waits for any dialog that's
+    /// open, and leaves the line only when the user adds or cancels it.
+    /// </summary>
+    async Task ShowPrompts()
+    {
+        if (showingPrompts) return;
+        showingPrompts = true;
+        try
+        {
+            while (Store.Prompts.Next(Store.Config) is { } prompt)
+            {
+                var shown = false;
+                await ShowWindowThen(prompt.Project, async () =>
+                    shown = await Dialogs.EditVariable(this, prompt.Project, null, new EnvVar(prompt.Key, isSecret: true), prompt));
+                // The window had no room for a dialog yet: the prompts wait for the next envy add --secret.
+                if (!shown) break;
+            }
+        }
+        finally { showingPrompts = false; }
     }
 
     async Task ShowWindowThen(Guid? project, Func<Task>? then)

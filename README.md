@@ -107,7 +107,7 @@ envy exec -- npm start             # run something with the latest values for th
 envy help                          # everything else
 ```
 
-`envy set`, `remove`, `on`/`off` and `import` go to the project linked to the current folder; add `--project NAME` or `--global` for another. Every change goes through the running app (Envy starts in the background if it isn't open), and agents can't read or set secret values: `envy add NAME --secret` asks you. `envy reload` reloads the current terminal right away. On Windows the same commands work in PowerShell, Git Bash and Command Prompt, and secrets go to Credential Manager.
+`envy set`, `remove`, `on`/`off` and `import` go to the project linked to the current folder; add `--project NAME` or `--global` for another. Every change goes through the running app (Envy starts in the background if it isn't open), and agents can't read or set secret values: `envy add NAME --secret` asks you, and several in a row wait their turn: Envy shows one prompt at a time, in the order asked. `envy reload` reloads the current terminal right away. On Windows the same commands work in PowerShell, Git Bash and Command Prompt, and secrets go to Credential Manager.
 
 - **🔒 Secret**: stored in the Keychain and masked in the app.
 - **💲 Expand**: the value is evaluated like a double-quoted shell string, so `$HOME/bin:$PATH`, `${OTHER}`, `~` and `$(command)` work. Off by default, so values pass through literally.
