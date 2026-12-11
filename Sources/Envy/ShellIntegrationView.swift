@@ -131,10 +131,11 @@ struct ShellIntegrationView: View {
     private func agentRow(_ agent: AgentTarget) -> some View {
         let status = store.agentStatus[agent.id] ?? .notInstalled
         let present = store.isPresent(agent)
+        let installed = status == .installed || status == .installedWithGitHubCLI
         return HStack(spacing: 10) {
-            Image(systemName: status == .installed ? "checkmark.circle.fill" : status == .outdated ? "arrow.triangle.2.circlepath.circle.fill" : "circle.dashed")
+            Image(systemName: installed ? "checkmark.circle.fill" : status == .outdated ? "arrow.triangle.2.circlepath.circle.fill" : "circle.dashed")
                 .font(.title3)
-                .foregroundStyle(status == .installed ? Color.green : status == .outdated ? Color.orange : Color.secondary)
+                .foregroundStyle(installed ? Color.green : status == .outdated ? Color.orange : Color.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(agent.name)
                 if agent.agents.count > 1 {
@@ -151,10 +152,15 @@ struct ShellIntegrationView: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
+                if status == .installedWithGitHubCLI {
+                    Text("Installed with gh skill, which keeps it up to date.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             switch status {
-            case .installed:
+            case .installed, .installedWithGitHubCLI:
                 Button("Remove") { attempt { try store.removeInstructions(agent) } }
             case .outdated:
                 Button("Remove") { attempt { try store.removeInstructions(agent) } }

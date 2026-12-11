@@ -68,6 +68,64 @@ final class AgentInstructionsTests: XCTestCase {
         XCTAssertEqual(try read(agents.file), "my own envy skill\n")
     }
 
+    /// What `gh skill install joeystdio/envy envy` writes: the frontmatter rewritten with where it came from.
+    private func installedWithGitHubCLI(body: String) -> String {
+        """
+        ---
+        description: \(AgentInstructions.description)
+        metadata:
+            github-path: skills/envy
+            github-ref: refs/tags/v1.4.0
+            github-repo: https://github.com/joeystdio/envy
+            github-tree-sha: 3f1c0b6f2a9d4e8c7b5a1d0e9f8c7b6a5d4e3f2a
+        name: envy
+        ---
+        \(AgentInstructions.marker)
+
+        # Envy
+
+        \(body)
+
+        """
+    }
+
+    func testLeavesASkillInstalledWithGitHubCLIToIt() throws {
+        let agents = target("agents")
+        try FileManager.default.createDirectory(at: agents.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = installedWithGitHubCLI(body: "Advice from another version.")
+        try text.write(to: agents.file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(AgentInstructions.status(of: agents), .installedWithGitHubCLI)
+
+        try AgentInstructions.install(agents)
+        XCTAssertEqual(try read(agents.file), text)
+
+        try AgentInstructions.uninstall(agents)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: agents.file.deletingLastPathComponent().path))
+    }
+
+    func testSomeoneElsesSkillFromGitHubStaysForeign() throws {
+        let agents = target("agents")
+        try FileManager.default.createDirectory(at: agents.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = installedWithGitHubCLI(body: "x").replacingOccurrences(of: AgentInstructions.marker, with: "<!-- mine -->")
+        try text.write(to: agents.file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(AgentInstructions.status(of: agents), .foreign)
+    }
+
+    /// `skills/envy/SKILL.md` is what `gh skill install joeystdio/envy envy` installs, so it says exactly what Envy writes.
+    /// After changing the instructions, `ENVY_WRITE_SKILL=1 swift test --filter testPublishedSkill` rewrites it.
+    func testPublishedSkillIsWhatEnvyWrites() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("skills/envy/SKILL.md")
+        let expected = AgentInstructions.content(for: .skill)
+        if ProcessInfo.processInfo.environment["ENVY_WRITE_SKILL"] == "1" {
+            try expected.write(to: file, atomically: true, encoding: .utf8)
+        }
+        XCTAssertEqual(
+            try read(file), expected,
+            "skills/envy/SKILL.md differs from what Envy writes: run ENVY_WRITE_SKILL=1 swift test --filter testPublishedSkill"
+        )
+    }
+
     func testHonoursClaudesConfigFolder() {
         XCTAssertEqual(target("claude", env: ["CLAUDE_CONFIG_DIR": "/tmp/cc"]).file.path, "/tmp/cc/rules/envy.md")
     }

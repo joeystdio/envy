@@ -113,6 +113,8 @@ envy help                          # everything else
 - **💲 Expand**: the value is evaluated like a double-quoted shell string, so `$HOME/bin:$PATH`, `${OTHER}`, `~` and `$(command)` work. Off by default, so values pass through literally.
 - **Shortcuts**: ⌘N new variable, ⇧⌘N new project, ⌘I import `.env`, ⇧⌘I import projects from a folder, ⇧⌘E export `.env`, ⇧⌘B back up everything, ⌘Z undo.
 
+The skill Envy writes for coding agents is also in this repository, in [`skills/envy`](skills/envy/SKILL.md), so GitHub CLI can install it and keep it up to date with each release: `gh skill install joeystdio/envy envy --agent claude-code --scope user`, then `gh skill update`. It's the Mac skill. To hand the copy Envy wrote in `~/.agents/skills` over to `gh skill`, run `gh skill install joeystdio/envy envy --dir ~/.agents/skills --force`: Envy then leaves it to `gh skill update`.
+
 <details>
 <summary><strong>How the shell hook works</strong></summary>
 

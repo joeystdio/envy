@@ -35,6 +35,9 @@ public enum AgentInstructions {
         case outdated
         /// A file of the same name that Envy didn't write; Envy leaves it alone.
         case foreign
+        /// Envy's skill, installed with GitHub CLI's `gh skill`, which keeps it up to date from Envy's repository.
+        /// Envy leaves it to `gh skill update`.
+        case installedWithGitHubCLI
     }
 
     /// `environment` holds `CLAUDE_CONFIG_DIR` when the user's shell sets it.
@@ -115,21 +118,39 @@ public enum AgentInstructions {
     public static func status(of target: AgentTarget) -> Status {
         guard let text = try? String(contentsOf: target.file, encoding: .utf8) else { return .notInstalled }
         guard text.contains(marker) else { return .foreign }
+        if target.kind == .skill && isInstalledWithGitHubCLI(text) { return .installedWithGitHubCLI }
         return text == content(for: target.kind) ? .installed : .outdated
     }
 
-    /// Writes the file, or brings it up to date. Refuses to replace a file Envy didn't write.
+    /// `gh skill install` copies `skills/envy/SKILL.md` from Envy's repository and records where it came from in the
+    /// frontmatter (`metadata:` with `github-repo:` and the version), rewriting the frontmatter as it does. Envy writing
+    /// the file again would drop that record, and `gh skill update` would no longer recognise the skill.
+    static func isInstalledWithGitHubCLI(_ text: String) -> Bool {
+        guard text.hasPrefix("---\n"), let end = text.range(of: "\n---\n", range: text.index(text.startIndex, offsetBy: 3)..<text.endIndex)
+        else { return false }
+        return text[text.startIndex..<end.lowerBound].split(separator: "\n").contains {
+            $0.first == " " && $0.trimmingCharacters(in: .whitespaces).hasPrefix("github-repo:")
+        }
+    }
+
+    /// Writes the file, or brings it up to date. Refuses to replace a file Envy didn't write, and leaves a skill
+    /// installed with `gh skill` to `gh skill update`.
     public static func install(_ target: AgentTarget) throws {
-        if status(of: target) == .foreign {
+        switch status(of: target) {
+        case .foreign:
             throw CocoaError(.fileWriteFileExists, userInfo: [
                 NSLocalizedDescriptionKey: "\(target.file.path) already exists and wasn't written by Envy, so Envy left it alone.",
             ])
+        case .installedWithGitHubCLI:
+            return
+        case .notInstalled, .installed, .outdated:
+            break
         }
         try FileManager.default.createDirectory(at: target.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try content(for: target.kind).write(to: target.file, atomically: true, encoding: .utf8)
     }
 
-    /// Removes the file if Envy wrote it, and the skill's own folder with it.
+    /// Removes the file if it's Envy's (written by Envy or installed with `gh skill`), and the skill's own folder with it.
     public static func uninstall(_ target: AgentTarget) throws {
         guard let text = try? String(contentsOf: target.file, encoding: .utf8), text.contains(marker) else { return }
         let fm = FileManager.default
